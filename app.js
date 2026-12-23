@@ -70,6 +70,14 @@ function chart(logs,title){
  let grad=sums.map((v,i)=>colors[i]+' '+start+'% '+(start+=100*v/(total||1))+'%').join(',')
  return '<section><div class="row"><h2>'+title+'</h2>'+(!tab?'<button class="link" onclick="go(3)">Подробнее '+icon('right')+'</button>':'')+'</div><div class="chart"><div class="ring" style="background:'+(total?'conic-gradient('+grad+')':'#333')+'"><div><small>Всего</small>'+num(total)+' ₽</div></div><div class="grow">'+cats.map((c,i)=>'<div class="row legend"><span><i style="background:'+colors[i]+'"></i>'+c+'</span><b>'+num(sums[i])+' ₽</b></div>').join('')+'</div></div></section>'
 }
+function showPhoto(v){
+ return !!v.rapid || !v.photoChoice && /(rapid|рапид)/i.test(v.name)
+}
+function restorePhoto(){
+ car.rapid=true
+ car.photoChoice=true
+ save()
+}
 function render(){
  car=data.cars[data.index]
  car.logs.sort((a,b)=>b.date.localeCompare(a.date)||b.km-a.km)
@@ -78,7 +86,7 @@ function render(){
  const selector='<button class="select" onclick="garage()">'+icon('car')+(tab?esc(car.name):'Мой гараж')+icon('down')+'</button>'
  const logs=car.logs
  $('main').innerHTML=tab?selector+'<h1 class="page">'+tabs[tab]+'</h1>'+(tab===1?service()+historyBlock(logs.filter(l=>!l.type),'Все работы'):tab===2?historyBlock(logs,'Все записи'):chart(logs,'За всё время')+[...new Set(logs.map(l=>l.date.slice(0,7)))].map(m=>chart(logs.filter(l=>l.date.startsWith(m)),new Date(m+'-01T12:00').toLocaleDateString('ru',{month:'long',year:'numeric'}))).join('')):
- '<div class="hero">'+(car.rapid?'<img class="photo" src="rapid.png" alt="Медно-красная Škoda Rapid">':'')+'<div class="info">'+selector+'<h1>'+esc(car.name)+'</h1><p>'+esc(car.color)+' '+(car.demo?'<button class="badge" style="display:inline" onclick="vehicle(true)">Демо · настроить</button>':'')+'</p><small>Текущий пробег</small><div class="line meter">'+num(car.km)+' <span>км</span><button aria-label="Изменить пробег" class="square" onclick="vehicle('+!!car.demo+')">'+icon('edit')+'</button></div></div></div><div class="grid">'+service()+'<aside>'+chart(logs.filter(l=>l.date>=day(-29)),'Расходы за 30 дней')+historyBlock(logs.slice(0,2))+'</aside></div>'
+ '<div class="hero">'+(showPhoto(car)?'<img class="photo" src="rapid.png" alt="Медно-красная Škoda Rapid">':'')+'<div class="info">'+selector+'<h1>'+esc(car.name)+'</h1><p>'+esc(car.color)+' '+(car.demo?'<button class="badge" style="display:inline" onclick="vehicle(true)">Демо · настроить</button>':'')+'</p>'+(!showPhoto(car)?'<button class="link" style="margin-bottom:20px" onclick="restorePhoto()">Вернуть фото Škoda Rapid</button>':'')+'<small>Текущий пробег</small><div class="line meter">'+num(car.km)+' <span>км</span><button aria-label="Изменить пробег" class="square" onclick="vehicle('+!!car.demo+')">'+icon('edit')+'</button></div></div></div><div class="grid">'+service()+'<aside>'+chart(logs.filter(l=>l.date>=day(-29)),'Расходы за 30 дней')+historyBlock(logs.slice(0,2))+'</aside></div>'
 }
 function openForm(title,html,fn){
  form.innerHTML='<div class="row"><h2>'+title+'</h2><button class="square" aria-label="Закрыть" type="button" onclick="modal.close()">'+icon('close')+'</button></div>'+html+(fn?'<button class="primary">Сохранить</button>':'')
@@ -90,12 +98,12 @@ function field(key,title,value='',type='text',attrs='required'){
 }
 function vehicle(reset=false,add=false){
  const v=add?{}:car
- openForm(add?'Добавить авто':reset?'Свои данные':'Мой автомобиль',(reset?'<p>При сохранении все записи этой машины, включая добавленные в демо, будут удалены. Укажите свой пробег.</p>':'')+field('name','Марка и модель',v.name)+field('color','Цвет',v.color,'text','')+field('km','Пробег, км',reset?'':v.km,'number')+(!reset&&!add?'<button class="danger" type="button" onclick="removeCar()">Удалить автомобиль</button>':''),o=>{
+ openForm(add?'Добавить авто':reset?'Свои данные':'Мой автомобиль',(reset?'<p>При сохранении все записи этой машины, включая добавленные в демо, будут удалены. Укажите свой пробег.</p>':'')+field('name','Марка и модель',v.name)+field('color','Цвет',v.color,'text','')+'<label>Фото автомобиля<select name="picture"><option value="rapid">Медно-красная Škoda Rapid</option><option value="none" '+(showPhoto(v)?'':'selected')+'>Без фото</option></select></label>'+field('km','Пробег, км',reset?'':v.km,'number')+(!reset&&!add?'<button class="danger" type="button" onclick="removeCar()">Удалить автомобиль</button>':''),o=>{
  if(!o.name.trim())return alert('Введите марку и модель')
  const logs=add||reset?[]:car.logs
  if(logs.some(l=>l.km>+o.km))return alert('Пробег меньше значения в журнале')
  if(add)data.index=data.cars.length
- data.cars[data.index]={...o,km:+o.km,logs,rapid:!!v.rapid&&o.name===v.name&&o.color===v.color}
+ data.cars[data.index]={name:o.name.trim(),color:o.color,km:+o.km,logs,rapid:o.picture==='rapid',photoChoice:true}
  tab=0;save()
  })
 }
