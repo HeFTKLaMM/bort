@@ -1,0 +1,142 @@
+const $=q=>document.querySelector(q), modal=$('dialog'), form=$('form')
+const paths={
+ home:'M3 10 12 3l9 7v11h-6v-8H9v8H3Z',
+ tool:'M14 5a5 5 0 0 0-5 7l-6 6a2 2 0 0 0 3 3l6-6a6 6 0 0 0 8-8l-4 4-3-3 4-4Z',
+ time:'M3 12a9 9 0 1 0 2-6L3 9m0-5v5h5m4-2v6l4 2',
+ chart:'M4 20v-7m8 7V4m8 16V9',
+ plus:'M5 12h14M12 5v14',close:'M5 5l14 14M19 5 5 19',down:'M6 9l6 6 6-6',right:'M9 6l6 6-6 6',
+ car:'M3 11l3-7h12l3 7v8H3ZM3 11h18M6 15h2m8 0h2M5 19v2m14-2v2',
+ edit:'M4 16 17 3l4 4L8 20l-5 1ZM14 6l4 4',
+ oil:'M12 2C10 6 5 10 5 15a7 7 0 0 0 14 0c0-5-5-9-7-13ZM9 15q0 3 3 3',
+ air:'M2 8h10a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3',
+ disc:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0M12 5v1m0 12v1M5 12h1m12 0h1',
+ fuel:'M3 21V4h10v17M2 21h12M3 11h10m0 3h2q2 0 2 2v2a2 2 0 0 0 4 0V9l-4-4',
+ menu:'M4 6h16M4 12h16M4 18h16'
+}
+const icon=k=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[k]+'"/></svg>'
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const num=n=>n.toLocaleString('ru-RU').replace(/^(\d)(\d{3})$/,'$1 $2')
+function day(offset=0){let d=new Date();d.setDate(d.getDate()+offset);return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+const date=d=>new Date(d+'T12:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'})
+const cats=['Обслуживание','Топливо','Прочее'], colors=['#83f4c4','#9d9aff','#ffb573']
+const tabs=['Обзор','Обслуживание','История','Расходы']
+const demo={name:'Škoda Rapid',color:'Медно-красный',rapid:true,demo:true,km:86420,logs:[
+ ['Заправка АИ-95',1,3350,86200,2],['Мойка',2,850,86000,6],['Салонный фильтр',0,1250,84000,35,15000,12],['Моторное масло',0,5900,78000,145,10000,12],['Воздушный фильтр',0,1600,76000,190,15000,12],['Тормозные колодки',0,4900,63000,360,40000,36]
+].map(([name,type,cost,km,ago,interval=0,months=0])=>({name,type,cost,km,date:day(-ago),interval,months}))}
+const key='bort1'
+let data=JSON.parse(localStorage.getItem(key)||'null')||{cars:[demo],index:0},car,tab=0
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(data))}catch{alert('Не удалось сохранить данные. Проверьте свободное место и разрешения браузера.')}
+ modal.close();render()
+}
+function go(n){tab=n;render();scrollTo(0,0)}
+function tile(l){
+ const s=l.name.toLowerCase(),k=l.type===1?'fuel':s.includes('масл')?'oil':s.includes('фильтр')?'air':s.includes('колод')?'disc':'tool'
+ return '<span class="tile" style="--t:'+({oil:'#ffb573',air:'#83c7ff',disc:'#b4a2ff',fuel:'#9d9aff'}[k]||colors[l.type])+'">'+icon(k)+'</span>'
+}
+function due(l){
+ const left=l.interval?l.km+l.interval-car.km:Infinity
+ let days=Infinity,ratio=(car.km-l.km)/l.interval||0
+ if(!l.interval)ratio=0
+ if(l.months){
+ let d=new Date(l.date),n=d.getUTCDate()
+ d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+l.months)
+ d.setUTCDate(Math.min(n,new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate()))
+ days=(+d-Date.parse(day()))/86400000
+ ratio=Math.max(ratio,1-days*86400000/(+d-Date.parse(l.date)))
+ }
+ const label=left<0?'Просрочено на '+num(-left)+' км':days<0?'Просрочено на '+(-days)+' дн.':left===0||days===0?'Пора заменить':[l.interval?num(left)+' км':'',l.months?days+' дн.':''].filter(Boolean).join(' / ')
+ return {ratio,label,color:ratio>=1?'#ff857a':ratio>=.75?'#ffb573':'#83f4c4'}
+}
+function service(){
+ let seen=new Set(),list=car.logs.filter(l=>{
+ let k=l.name.trim().toLowerCase()
+ if(l.type||seen.has(k))return false
+ seen.add(k);return l.interval||l.months
+ }).sort((a,b)=>due(b).ratio-due(a).ratio)
+ return '<section><div class="row"><h2>'+(tab?'До замены':'Обслуживание')+'</h2>'+(tab?'<button class="link" onclick="entry()">Добавить +</button>':'<button class="link" onclick="go(1)">Все '+icon('right')+'</button>')+'</div>'+
+ (list.slice(0,tab?undefined:4).map(l=>{
+ let d=due(l)
+ return '<button class="item" onclick="entry('+car.logs.indexOf(l)+',true)">'+tile(l)+'<div class="grow"><div class="row">'+esc(l.name)+'<span class="remain" style="color:'+d.color+'">'+d.label+'</span></div><div class="track"><div style="width:'+Math.min(100,d.ratio*100)+'%;background:'+d.color+'"></div></div><small>Замена • '+num(l.km)+' км · '+date(l.date)+'</small></div></button>'
+ }).join('')||'<p class="empty">Добавьте замену с интервалом в километрах или месяцах.</p>')+
+ (tab?'<p class="empty">Полоса показывает, какая часть интервала прошла. Нажмите на расходник, чтобы записать новую замену. Прошлые записи можно изменить в истории.</p>':'')+'</section>'
+}
+function historyBlock(logs,title='Последние записи'){
+ return '<section><div class="row"><h2>'+title+'</h2>'+(!tab?'<button class="link" onclick="go(2)">Все '+icon('right')+'</button>':'')+'</div>'+
+ (logs.map(l=>'<button class="item" onclick="entry('+car.logs.indexOf(l)+')">'+tile(l)+'<div class="grow">'+esc(l.name)+'<small>'+date(l.date)+' · '+num(l.km)+' км</small></div>'+num(l.cost)+' ₽</button>').join('')||'<p class="empty">Записей пока нет</p>')+'</section>'
+}
+function chart(logs,title){
+ let sums=cats.map((_,i)=>logs.reduce((s,l)=>s+(l.type===i?l.cost:0),0)),total=sums.reduce((a,b)=>a+b),start=0
+ let grad=sums.map((v,i)=>colors[i]+' '+start+'% '+(start+=100*v/(total||1))+'%').join(',')
+ return '<section><div class="row"><h2>'+title+'</h2>'+(!tab?'<button class="link" onclick="go(3)">Подробнее '+icon('right')+'</button>':'')+'</div><div class="chart"><div class="ring" style="background:'+(total?'conic-gradient('+grad+')':'#333')+'"><div><small>Всего</small>'+num(total)+' ₽</div></div><div class="grow">'+cats.map((c,i)=>'<div class="row legend"><span><i style="background:'+colors[i]+'"></i>'+c+'</span><b>'+num(sums[i])+' ₽</b></div>').join('')+'</div></div></section>'
+}
+function render(){
+ car=data.cars[data.index]
+ car.logs.sort((a,b)=>b.date.localeCompare(a.date)||b.km-a.km)
+ $('nav').innerHTML=tabs.map((s,i)=>'<button class="'+(tab===i?'active':'')+'" onclick="go('+i+')">'+icon(['home','tool','time','chart'][i])+s+'</button>').join('')
+ $('#actions').innerHTML='<button class="primary" onclick="entry()">'+icon('plus')+'Добавить запись</button><button class="square" aria-label="Гараж и настройки" onclick="garage()">'+icon('menu')+'</button>'
+ const selector='<button class="select" onclick="garage()">'+icon('car')+(tab?esc(car.name):'Мой гараж')+icon('down')+'</button>'
+ const logs=car.logs
+ $('main').innerHTML=tab?selector+'<h1 class="page">'+tabs[tab]+'</h1>'+(tab===1?service()+historyBlock(logs.filter(l=>!l.type),'Все работы'):tab===2?historyBlock(logs,'Все записи'):chart(logs,'За всё время')+[...new Set(logs.map(l=>l.date.slice(0,7)))].map(m=>chart(logs.filter(l=>l.date.startsWith(m)),new Date(m+'-01T12:00').toLocaleDateString('ru',{month:'long',year:'numeric'}))).join('')):
+ '<div class="hero">'+(car.rapid?'<img class="photo" src="rapid.png" alt="Медно-красная Škoda Rapid">':'')+'<div class="info">'+selector+'<h1>'+esc(car.name)+'</h1><p>'+esc(car.color)+' '+(car.demo?'<button class="badge" style="display:inline" onclick="vehicle(true)">Демо · настроить</button>':'')+'</p><small>Текущий пробег</small><div class="line meter">'+num(car.km)+' <span>км</span><button aria-label="Изменить пробег" class="square" onclick="vehicle('+!!car.demo+')">'+icon('edit')+'</button></div></div></div><div class="grid">'+service()+'<aside>'+chart(logs.filter(l=>l.date>=day(-29)),'Расходы за 30 дней')+historyBlock(logs.slice(0,2))+'</aside></div>'
+}
+function openForm(title,html,fn){
+ form.innerHTML='<div class="row"><h2>'+title+'</h2><button class="square" aria-label="Закрыть" type="button" onclick="modal.close()">'+icon('close')+'</button></div>'+html+(fn?'<button class="primary">Сохранить</button>':'')
+ form.onsubmit=e=>{e.preventDefault();if(fn)fn(Object.fromEntries(new FormData(form)))}
+ if(!modal.open)modal.showModal()
+}
+function field(key,title,value='',type='text',attrs='required'){
+ return '<label>'+title+'<input name="'+key+'" type="'+type+'" value="'+esc(value)+'" '+(type==='number'?'min="0" inputmode="numeric" max="99999999" ':'maxlength="45" ')+attrs+'></label>'
+}
+function vehicle(reset=false,add=false){
+ const v=add?{}:car
+ openForm(add?'Добавить авто':reset?'Свои данные':'Мой автомобиль',(reset?'<p>При сохранении все записи этой машины, включая добавленные в демо, будут удалены. Укажите свой пробег.</p>':'')+field('name','Марка и модель',v.name)+field('color','Цвет',v.color,'text','')+field('km','Пробег, км',reset?'':v.km,'number')+(!reset&&!add?'<button class="danger" type="button" onclick="removeCar()">Удалить автомобиль</button>':''),o=>{
+ if(!o.name.trim())return alert('Введите марку и модель')
+ const logs=add||reset?[]:car.logs
+ if(logs.some(l=>l.km>+o.km))return alert('Пробег меньше значения в журнале')
+ if(add)data.index=data.cars.length
+ data.cars[data.index]={...o,km:+o.km,logs,rapid:!!v.rapid&&o.name===v.name&&o.color===v.color}
+ tab=0;save()
+ })
+}
+function removeCar(){
+ if(data.cars.length===1)return alert('Сначала добавьте другой автомобиль')
+ if(confirm('Удалить автомобиль и его историю?')){data.cars.splice(data.index,1);data.index=0;save()}
+}
+function entry(i=-1,repeat=false){
+ const l=car.logs[i]||{},edit=i>=0&&!repeat
+ openForm(edit?'Изменить запись':repeat?'Новая замена':'Добавить запись',
+ (car.demo?'<p>Это демо. Для своих записей <button type="button" class="link" onclick="vehicle(true)">настройте автомобиль</button></p>':'')+
+ '<label>Категория<select name="type" onchange="intervals.hidden=this.value!==\'0\'">'+cats.map((c,j)=>'<option value="'+j+'" '+(l.type===j?'selected':'')+'>'+c+'</option>').join('')+'</select></label>'+
+ field('name','Название',l.name,'text','required list="names" placeholder="Например, моторное масло"')+'<datalist id="names">'+[...new Set(['Моторное масло','Масляный фильтр','Салонный фильтр','Воздушный фильтр','Свечи зажигания','Тормозные колодки',...car.logs.map(x=>x.name)])].map(n=>'<option value="'+esc(n)+'">').join('')+'</datalist>'+
+ '<div class="pair">'+field('date','Дата',edit?l.date:day(),'date','required max="'+day()+'"')+field('km','Пробег, км',edit?l.km:car.km,'number')+'</div>'+field('cost','Стоимость, ₽',edit?l.cost:'','number','placeholder="0"')+
+ '<div id="intervals" '+(l.type?'hidden':'')+'><p>Интервал замены (необязательно)</p><div class="pair">'+field('interval','Километры',l.interval||'','number','')+field('months','Месяцы',l.months||'','number','')+'</div></div>'+
+ (edit?'<button type="button" class="danger" onclick="deleteLog('+i+')">Удалить запись</button>':''),o=>{
+ if(!o.name.trim()||+o.months>1200)return alert('Проверьте название и интервал')
+ for(let k of ['type','km','cost','interval','months'])o[k]=Number(o[k])
+ o.name=o.name.trim()
+ if(car.demo&&!confirm("Эта запись останется в демо и удалится при переходе на свои данные. Продолжить?"))return
+ if(edit)car.logs.splice(i,1)
+ car.logs.unshift(o);car.km=Math.max(car.km,o.km);save()
+ })
+}
+function deleteLog(i){if(confirm('Удалить запись? Пробег автомобиля не изменится.')){car.logs.splice(i,1);save()}}
+function garage(){
+ openForm('Мой гараж',data.cars.map((v,i)=>'<button type="button" class="secondary" onclick="data.index='+i+';tab=0;save()">'+esc(v.name)+' · '+num(v.km)+' км '+(data.index===i?'✓':'')+'</button>').join('')+
+ '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
+}
+function backup(){
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='bort-'+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+async function restore(file){
+ if(!file)return
+ try{
+ const d=JSON.parse(await file.text()),valid=n=>Number.isSafeInteger(n)&&n>=0
+ if(!valid(d.index)||!Array.isArray(d.cars)||!d.cars[d.index]||!d.cars.every(c=>typeof c.name==='string'&&typeof c.color==='string'&&valid(c.km)&&Array.isArray(c.logs)&&c.logs.every(l=>typeof l.name==='string'&&[0,1,2].includes(l.type)&&[l.cost,l.interval,l.months,l.km].every(valid)&&l.months<=1200&&l.km<=c.km&&typeof l.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(l.date)&&Number.isFinite(Date.parse(l.date)))))throw Error()
+ if(confirm('Заменить весь гараж данными из файла?')){data=d;tab=0;save()}
+ }catch{alert('Не удалось прочитать копию')}
+}
+render()
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()})
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js')
+
