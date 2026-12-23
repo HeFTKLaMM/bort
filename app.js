@@ -25,6 +25,14 @@ const demo={name:'Škoda Rapid',color:'Медно-красный',rapid:true,dem
 ].map(([name,type,cost,km,ago,interval=0,months=0])=>({name,type,cost,km,date:day(-ago),interval,months}))}
 const key='bort1'
 let data=JSON.parse(localStorage.getItem(key)||'null')||{cars:[demo],index:0},car,tab=0
+const isVesta=v=>/vesta|веста/i.test(v.name)
+if(!data.vestaAdded){
+ const existing=data.cars.find(isVesta)
+ if(!existing)data.cars.push({name:'LADA Vesta 2026',color:'Чёрный',picture:'vesta',km:0,logs:[]})
+ else if(!existing.picture)existing.picture='vesta'
+ data.vestaAdded=true
+ try{localStorage.setItem(key,JSON.stringify(data))}catch{alert('Не удалось сохранить гараж')}
+}
 function save(){
  try{localStorage.setItem(key,JSON.stringify(data))}catch{alert('Не удалось сохранить данные. Проверьте свободное место и разрешения браузера.')}
  modal.close();render()
@@ -70,12 +78,18 @@ function chart(logs,title){
  let grad=sums.map((v,i)=>colors[i]+' '+start+'% '+(start+=100*v/(total||1))+'%').join(',')
  return '<section><div class="row"><h2>'+title+'</h2>'+(!tab?'<button class="link" onclick="go(3)">Подробнее '+icon('right')+'</button>':'')+'</div><div class="chart"><div class="ring" style="background:'+(total?'conic-gradient('+grad+')':'#333')+'"><div><small>Всего</small>'+num(total)+' ₽</div></div><div class="grow">'+cats.map((c,i)=>'<div class="row legend"><span><i style="background:'+colors[i]+'"></i>'+c+'</span><b>'+num(sums[i])+' ₽</b></div>').join('')+'</div></div></section>'
 }
-function showPhoto(v){
- return !!v.rapid || !v.photoChoice && /(rapid|рапид)/i.test(v.name)
+const photos={rapid:'Медно-красная Škoda Rapid',vesta:'Чёрная LADA Vesta 2026',none:'Без фото'}
+function picture(v){
+ if(Object.hasOwn(photos,v.picture))return v.picture
+ if(isVesta(v))return 'vesta'
+ return v.rapid || !v.photoChoice && /(rapid|рапид)/i.test(v.name)?'rapid':'none'
+}
+function photoTag(v){
+ const id=picture(v)
+ return id==='none'?'':'<img class="photo" src="'+id+'.png" alt="'+photos[id]+'">'
 }
 function restorePhoto(){
- car.rapid=true
- car.photoChoice=true
+ car.picture=isVesta(car)?'vesta':'rapid'
  save()
 }
 function render(){
@@ -86,7 +100,7 @@ function render(){
  const selector='<button class="select" onclick="garage()">'+icon('car')+(tab?esc(car.name):'Мой гараж')+icon('down')+'</button>'
  const logs=car.logs
  $('main').innerHTML=tab?selector+'<h1 class="page">'+tabs[tab]+'</h1>'+(tab===1?service()+historyBlock(logs.filter(l=>!l.type),'Все работы'):tab===2?historyBlock(logs,'Все записи'):chart(logs,'За всё время')+[...new Set(logs.map(l=>l.date.slice(0,7)))].map(m=>chart(logs.filter(l=>l.date.startsWith(m)),new Date(m+'-01T12:00').toLocaleDateString('ru',{month:'long',year:'numeric'}))).join('')):
- '<div class="hero">'+(showPhoto(car)?'<img class="photo" src="rapid.png" alt="Медно-красная Škoda Rapid">':'')+'<div class="info">'+selector+'<h1>'+esc(car.name)+'</h1><p>'+esc(car.color)+' '+(car.demo?'<button class="badge" style="display:inline" onclick="vehicle(true)">Демо · настроить</button>':'')+'</p>'+(!showPhoto(car)?'<button class="link" style="margin-bottom:20px" onclick="restorePhoto()">Вернуть фото Škoda Rapid</button>':'')+'<small>Текущий пробег</small><div class="line meter">'+num(car.km)+' <span>км</span><button aria-label="Изменить пробег" class="square" onclick="vehicle('+!!car.demo+')">'+icon('edit')+'</button></div></div></div><div class="grid">'+service()+'<aside>'+chart(logs.filter(l=>l.date>=day(-29)),'Расходы за 30 дней')+historyBlock(logs.slice(0,2))+'</aside></div>'
+ '<div class="hero">'+photoTag(car)+'<div class="info">'+selector+'<h1>'+esc(car.name)+'</h1><p>'+esc(car.color)+' '+(car.demo?'<button class="badge" style="display:inline" onclick="vehicle(true)">Демо · настроить</button>':'')+'</p>'+(picture(car)==='none'?'<button class="link" style="margin-bottom:20px" onclick="restorePhoto()">Вернуть фото '+(isVesta(car)?'LADA Vesta':'Škoda Rapid')+'</button>':'')+'<small>Текущий пробег</small><div class="line meter">'+num(car.km)+' <span>км</span><button aria-label="Изменить пробег" class="square" onclick="vehicle('+!!car.demo+')">'+icon('edit')+'</button></div></div></div><div class="grid">'+service()+'<aside>'+chart(logs.filter(l=>l.date>=day(-29)),'Расходы за 30 дней')+historyBlock(logs.slice(0,2))+'</aside></div>'
 }
 function openForm(title,html,fn){
  form.innerHTML='<div class="row"><h2>'+title+'</h2><button class="square" aria-label="Закрыть" type="button" onclick="modal.close()">'+icon('close')+'</button></div>'+html+(fn?'<button class="primary">Сохранить</button>':'')
@@ -98,12 +112,12 @@ function field(key,title,value='',type='text',attrs='required'){
 }
 function vehicle(reset=false,add=false){
  const v=add?{}:car
- openForm(add?'Добавить авто':reset?'Свои данные':'Мой автомобиль',(reset?'<p>При сохранении все записи этой машины, включая добавленные в демо, будут удалены. Укажите свой пробег.</p>':'')+field('name','Марка и модель',v.name)+field('color','Цвет',v.color,'text','')+'<label>Фото автомобиля<select name="picture"><option value="rapid">Медно-красная Škoda Rapid</option><option value="none" '+(showPhoto(v)?'':'selected')+'>Без фото</option></select></label>'+field('km','Пробег, км',reset?'':v.km,'number')+(!reset&&!add?'<button class="danger" type="button" onclick="removeCar()">Удалить автомобиль</button>':''),o=>{
+ openForm(add?'Добавить авто':reset?'Свои данные':'Мой автомобиль',(reset?'<p>При сохранении все записи этой машины, включая добавленные в демо, будут удалены. Укажите свой пробег.</p>':'')+field('name','Марка и модель',v.name)+field('color','Цвет',v.color,'text','')+'<label>Фото автомобиля<select name="picture">'+Object.entries(photos).map(([id,title])=>'<option value="'+id+'" '+(picture(v)===id?'selected':'')+'>'+title+'</option>').join('')+'</select></label>'+field('km','Пробег, км',reset?'':v.km,'number')+(!reset&&!add?'<button class="danger" type="button" onclick="removeCar()">Удалить автомобиль</button>':''),o=>{
  if(!o.name.trim())return alert('Введите марку и модель')
  const logs=add||reset?[]:car.logs
  if(logs.some(l=>l.km>+o.km))return alert('Пробег меньше значения в журнале')
  if(add)data.index=data.cars.length
- data.cars[data.index]={name:o.name.trim(),color:o.color,km:+o.km,logs,rapid:o.picture==='rapid',photoChoice:true}
+ data.cars[data.index]={name:o.name.trim(),color:o.color,km:+o.km,logs,picture:o.picture}
  tab=0;save()
  })
 }
@@ -131,7 +145,7 @@ function entry(i=-1,repeat=false){
 function deleteLog(i){if(confirm('Удалить запись? Пробег автомобиля не изменится.')){car.logs.splice(i,1);save()}}
 function garage(){
  openForm('Мой гараж',data.cars.map((v,i)=>'<button type="button" class="secondary" onclick="data.index='+i+';tab=0;save()">'+esc(v.name)+' · '+num(v.km)+' км '+(data.index===i?'✓':'')+'</button>').join('')+
- '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v3</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
+ '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v4</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
 }
 function backup(){
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='bort-'+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
@@ -168,7 +182,7 @@ async function checkUpdate(button){
      })
    }else{
      button.disabled=false
-     button.textContent='Обновлений нет · v3'
+     button.textContent='Обновлений нет · v4'
    }
  }catch{
    button.disabled=false
