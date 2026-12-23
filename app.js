@@ -131,7 +131,7 @@ function entry(i=-1,repeat=false){
 function deleteLog(i){if(confirm('Удалить запись? Пробег автомобиля не изменится.')){car.logs.splice(i,1);save()}}
 function garage(){
  openForm('Мой гараж',data.cars.map((v,i)=>'<button type="button" class="secondary" onclick="data.index='+i+';tab=0;save()">'+esc(v.name)+' · '+num(v.km)+' км '+(data.index===i?'✓':'')+'</button>').join('')+
- '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
+ '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v3</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
 }
 function backup(){
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='bort-'+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
@@ -146,5 +146,46 @@ async function restore(file){
 }
 render()
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()})
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js')
 
+let registration, updatePending=false
+function refreshVersion(){
+ if(modal.open){updatePending=true;return}
+ location.reload()
+}
+modal.addEventListener('close',()=>{if(updatePending)refreshVersion()})
+async function checkUpdate(button){
+ button.disabled=true
+ button.textContent='Проверяю…'
+ try{
+   if(!registration)throw Error()
+   await registration.update()
+   if(registration.installing||registration.waiting){
+     button.textContent='Загружаю обновление…'
+     const worker=registration.installing||registration.waiting
+     worker.addEventListener('statechange',()=>{
+       if(worker.state==='activated')location.reload()
+       if(worker.state==='redundant'){button.disabled=false;button.textContent='Повторить обновление'}
+     })
+   }else{
+     button.disabled=false
+     button.textContent='Обновлений нет · v3'
+   }
+ }catch{
+   button.disabled=false
+   button.textContent='Не удалось проверить · повторить'
+ }
+}
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+ const sw=navigator.serviceWorker
+ let previous=sw.controller
+ sw.addEventListener('controllerchange',()=>{
+   if(previous)refreshVersion()
+   previous=sw.controller
+ })
+ sw.register('./sw.js',{updateViaCache:'none'}).then(reg=>{registration=reg}).catch(()=>{})
+ function checkOnReturn(){
+   if(!document.hidden&&registration)registration.update().catch(()=>{})
+ }
+ document.addEventListener('visibilitychange',checkOnReturn)
+ window.addEventListener('online',checkOnReturn)
+}
