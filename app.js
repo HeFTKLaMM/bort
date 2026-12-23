@@ -1,5 +1,7 @@
 const $=q=>document.querySelector(q), modal=$('dialog'), form=$('form')
 const paths={
+ paper:'M5 3h10l4 4v14H5ZM14 3v5h5M9 12h6M9 16h6',
+ check:'M12 2l9 4v6q0 6-9 10-9-4-9-10V6ZM8 12l3 3 5-6',
  home:'M3 10 12 3l9 7v11h-6v-8H9v8H3Z',
  tool:'M14 5a5 5 0 0 0-5 7l-6 6a2 2 0 0 0 3 3l6-6a6 6 0 0 0 8-8l-4 4-3-3 4-4Z',
  time:'M3 12a9 9 0 1 0 2-6L3 9m0-5v5h5m4-2v6l4 2',
@@ -100,7 +102,7 @@ function render(){
  const selector='<button class="select" onclick="garage()">'+icon('car')+(tab?esc(car.name):'Мой гараж')+icon('down')+'</button>'
  const logs=car.logs
  $('main').innerHTML=tab?selector+'<h1 class="page">'+tabs[tab]+'</h1>'+(tab===1?service()+historyBlock(logs.filter(l=>!l.type),'Все работы'):tab===2?historyBlock(logs,'Все записи'):chart(logs,'За всё время')+[...new Set(logs.map(l=>l.date.slice(0,7)))].map(m=>chart(logs.filter(l=>l.date.startsWith(m)),new Date(m+'-01T12:00').toLocaleDateString('ru',{month:'long',year:'numeric'}))).join('')):
- '<div class="hero">'+photoTag(car)+'<div class="info">'+selector+'<h1>'+esc(car.name)+'</h1><p>'+esc(car.color)+' '+(car.demo?'<button class="badge" style="display:inline" onclick="vehicle(true)">Демо · настроить</button>':'')+'</p>'+(picture(car)==='none'?'<button class="link" style="margin-bottom:20px" onclick="restorePhoto()">Вернуть фото '+(isVesta(car)?'LADA Vesta':'Škoda Rapid')+'</button>':'')+'<small>Текущий пробег</small><div class="line meter">'+num(car.km)+' <span>км</span><button aria-label="Изменить пробег" class="square" onclick="vehicle('+!!car.demo+')">'+icon('edit')+'</button></div></div></div><div class="grid">'+service()+'<aside>'+chart(logs.filter(l=>l.date>=day(-29)),'Расходы за 30 дней')+historyBlock(logs.slice(0,2))+'</aside></div>'
+ '<div class="hero">'+photoTag(car)+'<div class="info">'+selector+'<h1>'+esc(car.name)+'</h1><p>'+esc(car.color)+' '+(car.demo?'<button class="badge" style="display:inline" onclick="vehicle(true)">Демо · настроить</button>':'')+'</p>'+(picture(car)==='none'?'<button class="link" style="margin-bottom:20px" onclick="restorePhoto()">Вернуть фото '+(isVesta(car)?'LADA Vesta':'Škoda Rapid')+'</button>':'')+'<small>Текущий пробег</small><div class="line meter">'+num(car.km)+' <span>км</span><button aria-label="Изменить пробег" class="square" onclick="vehicle('+!!car.demo+')">'+icon('edit')+'</button></div></div></div>'+quickTools()+'<div class="grid">'+service()+'<aside>'+chart(logs.filter(l=>l.date>=day(-29)),'Расходы за 30 дней')+historyBlock(logs.slice(0,2))+'</aside></div>'
 }
 function openForm(title,html,fn){
  form.innerHTML='<div class="row"><h2>'+title+'</h2><button class="square" aria-label="Закрыть" type="button" onclick="modal.close()">'+icon('close')+'</button></div>'+html+(fn?'<button class="primary">Сохранить</button>':'')
@@ -110,6 +112,57 @@ function openForm(title,html,fn){
 function field(key,title,value='',type='text',attrs='required'){
  return '<label>'+title+'<input name="'+key+'" type="'+type+'" value="'+esc(value)+'" '+(type==='number'?'min="0" inputmode="numeric" max="99999999" ':'maxlength="45" ')+attrs+'></label>'
 }
+const documentLabels={plate:'Госномер',sts:'СТС · серия и номер',pts:'ПТС или ЭПТС',vin:'VIN',insurance:'Полис ОСАГО',expires:'ОСАГО действует до'}
+function docFields(d={}){
+ return Object.entries(documentLabels).map(([k,label])=>field(k,label,d[k]||'',k==='expires'?'date':'text','autocomplete="off" autocapitalize="characters" spellcheck="false"')).join('')
+}
+function docs(back=false){
+ openForm('Документы','<p>'+esc(car.name)+' · Все поля необязательны. Номера хранятся на устройстве без шифрования и исключены из обычной копии.</p>'+docFields(car.docs),o=>{
+   car.docs=Object.fromEntries(Object.entries(o).map(([k,v])=>[k,v.trim().toUpperCase()]))
+   save()
+   if(back)fines()
+ })
+}
+function quickTools(){
+ const d=car.docs||{}
+ return '<div class="tools"><button class="secondary" onclick="docs()">'+icon('paper')+'<span>Документы<small>'+esc(d.plate||'Добавить госномер')+'</small></span></button><button class="secondary" onclick="fines()">'+icon('check')+'<span>Штрафы<small>Проверить по СТС</small></span></button></div>'
+}
+function fines(){
+ const d=car.docs||{}
+ const endpoint=localStorage.getItem('bort-fines-url')||''
+ const sts=(d.sts||'').replace(/[\s-]/g,'')
+ openForm('Штрафы · РФ','<p>'+esc(car.name)+' · '+esc(d.plate||'Без госномера')+'</p>'+
+ '<button type="button" class="secondary" onclick="docs(true)">'+(sts?'СТС •••• '+esc(sts.slice(-4))+' · изменить':'Добавить СТС')+'</button>'+
+ '<p>Поиск неоплаченных постановлений через Parser API. При проверке номер СТС передаётся вашему серверу и сервису. Остальные документы остаются на устройстве.</p>'+
+ '<details '+(!endpoint?'open':'')+'><summary>Подключение API</summary><p>Укажите адрес своего Cloudflare Worker. Ключ Parser API задаётся на сервере. Введите сюда только отдельный код доступа к Worker.</p><label>Адрес Worker<input name="endpoint" type="url" autocomplete="off" required placeholder="https://….workers.dev" value="'+esc(endpoint)+'"></label></details>'+
+ '<label>Код доступа к Worker<input type="password" name="access" autocomplete="off" required></label>'+
+ '<button class="primary" id="lookup" '+(!sts?'disabled':'')+'>Проверить по СТС</button><div role="status" id="results"></div>'+
+ '<a class="link" href="https://госавтоинспекция.рф/check/fines" target="_blank" rel="noopener noreferrer">Проверить на сайте Госавтоинспекции ↗</a>')
+ const btn=$('#lookup'), out=$('#results')
+ form.onsubmit=async e=>{
+   e.preventDefault()
+   if(!sts||btn.disabled)return
+   if(!/^[0-9А-ЯЁA-Z]{10}$/i.test(sts)){out.textContent='Проверьте серию и номер СТС (10 знаков).';return}
+   const address=form.elements.endpoint.value.trim().replace(/\/$/,'')
+   if(!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/i.test(address)){out.textContent='Укажите HTTPS-адрес своего Worker без пути.';return}
+   if(address!==endpoint&&!confirm('Передать СТС и код доступа на '+address+'? Используйте только свой сервер.'))return
+   const access=form.elements.access.value
+   form.elements.access.value=''
+   btn.disabled=true
+   out.textContent='Проверяем…'
+   try{
+     const res=await fetch(address+'/fines',{method:'POST',redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify({sts,access}),signal:AbortSignal.timeout(35000)})
+     if(res.status===401){out.textContent='Неверный код доступа к Worker.';return}
+     if(res.status===403){out.textContent='Проверьте ключ Parser API на сервере.';return}
+     const json=await res.json()
+     if(!res.ok||!Array.isArray(json.fines))throw Error()
+     localStorage.setItem('bort-fines-url',address)
+     out.innerHTML=json.fines.length?'<b>Неоплаченные штрафы · '+json.fines.length+'</b>'+json.fines.map(f=>'<div class="fine"><strong>'+esc(f.sum)+' ₽</strong> · '+esc(f.date_post)+'<p>УИН '+esc(f.num_post)+'</p><p>'+esc(f.division_name||'')+'</p></div>').join(''):'По этому СТС неоплаченных штрафов не найдено.'
+   }catch{out.textContent='Результат не получен. Проверьте сеть и настройки Worker или откройте сайт Госавтоинспекции.'}
+   finally{btn.disabled=false}
+ }
+}
+
 function vehicle(reset=false,add=false){
  const v=add?{}:car
  openForm(add?'Добавить авто':reset?'Свои данные':'Мой автомобиль',(reset?'<p>При сохранении все записи этой машины, включая добавленные в демо, будут удалены. Укажите свой пробег.</p>':'')+field('name','Марка и модель',v.name)+field('color','Цвет',v.color,'text','')+'<label>Фото автомобиля<select name="picture">'+Object.entries(photos).map(([id,title])=>'<option value="'+id+'" '+(picture(v)===id?'selected':'')+'>'+title+'</option>').join('')+'</select></label>'+field('km','Пробег, км',reset?'':v.km,'number')+(!reset&&!add?'<button class="danger" type="button" onclick="removeCar()">Удалить автомобиль</button>':''),o=>{
@@ -117,7 +170,7 @@ function vehicle(reset=false,add=false){
  const logs=add||reset?[]:car.logs
  if(logs.some(l=>l.km>+o.km))return alert('Пробег меньше значения в журнале')
  if(add)data.index=data.cars.length
- data.cars[data.index]={name:o.name.trim(),color:o.color,km:+o.km,logs,picture:o.picture}
+ data.cars[data.index]={docs:v.docs||{},name:o.name.trim(),color:o.color,km:+o.km,logs,picture:o.picture}
  tab=0;save()
  })
 }
@@ -145,17 +198,22 @@ function entry(i=-1,repeat=false){
 function deleteLog(i){if(confirm('Удалить запись? Пробег автомобиля не изменится.')){car.logs.splice(i,1);save()}}
 function garage(){
  openForm('Мой гараж',data.cars.map((v,i)=>'<button type="button" class="secondary" onclick="data.index='+i+';tab=0;save()">'+esc(v.name)+' · '+num(v.km)+' км '+(data.index===i?'✓':'')+'</button>').join('')+
- '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v4</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
+ '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v5</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию без документов</button><button type="button" class="secondary" onclick="backup(true)">Копия с документами</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
 }
-function backup(){
- let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='bort-'+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+function backup(full=false){
+ if(full&&!confirm('Все документы попадут в открытый JSON-файл. Сохранить его?'))return
+ const content=full?data:{...data,cars:data.cars.map(({docs,...other})=>other)}
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(content)],{type:'application/json'}));a.download='bort-'+day()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
 async function restore(file){
  if(!file)return
  try{
  const d=JSON.parse(await file.text()),valid=n=>Number.isSafeInteger(n)&&n>=0
  if(!valid(d.index)||!Array.isArray(d.cars)||!d.cars[d.index]||!d.cars.every(c=>typeof c.name==='string'&&typeof c.color==='string'&&valid(c.km)&&Array.isArray(c.logs)&&c.logs.every(l=>typeof l.name==='string'&&[0,1,2].includes(l.type)&&[l.cost,l.interval,l.months,l.km].every(valid)&&l.months<=1200&&l.km<=c.km&&typeof l.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(l.date)&&Number.isFinite(Date.parse(l.date)))))throw Error()
- if(confirm('Заменить весь гараж данными из файла?')){data=d;tab=0;save()}
+ for(const c of d.cars){
+   if(c.docs!==undefined&&(!c.docs||typeof c.docs!=='object'||Array.isArray(c.docs)||Object.entries(c.docs).some(([k,v])=>!Object.hasOwn(documentLabels,k)||typeof v!=='string'||v.length>45)))throw Error()
+ }
+ if(confirm('Заменить гараж и документы данными из файла? Реквизиты, которых нет в копии, будут удалены.')){data=d;tab=0;save()}
  }catch{alert('Не удалось прочитать копию')}
 }
 render()
@@ -182,7 +240,7 @@ async function checkUpdate(button){
      })
    }else{
      button.disabled=false
-     button.textContent='Обновлений нет · v4'
+     button.textContent='Обновлений нет · v5'
    }
  }catch{
    button.disabled=false

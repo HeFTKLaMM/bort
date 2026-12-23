@@ -64,8 +64,14 @@ main{padding:16px 0 calc(100px + env(safe-area-inset-bottom))}.grid{display:bloc
 .photo{width:100%;height:min(46vw,300px);top:122px;mask-composite:add;mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent)}
 .meter{font-size:24px}.item{gap:10px;font-size:14px;padding:17px 0}.tile{width:36px;height:36px;border-radius:11px}.tile svg{width:21px;height:21px}.remain{font-size:12px}.item small{font-size:12px}.item .row{gap:4px;flex-wrap:wrap}h2{font-size:18px}.chart{gap:20px}.legend{font-size:12px}.link{font-size:13px}
 }
-@media(max-width:360px){.bar .primary{font-size:12px;padding:8px}.info p{font-size:12px}.info{padding:18px 12px}.bar{gap:4px}.badge{padding:4px}.chart{gap:8px}.legend{gap:4px}} .info:only-child p{margin-bottom:28px}</style></head>
+@media(max-width:360px){.bar .primary{font-size:12px;padding:8px}.info p{font-size:12px}.info{padding:18px 12px}.bar{gap:4px}.badge{padding:4px}.chart{gap:8px}.legend{gap:4px}} .info:only-child p{margin-bottom:28px}.tools{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+.tools button{background:var(--card);border:1px solid var(--line);justify-content:flex-start;text-align:left;overflow-wrap:anywhere;padding:14px;gap:12px}
+.tools svg,summary{color:var(--a)}.tools small{display:block;font-size:12px;margin-top:3px}
+details p,.fine{margin-top:10px}.fine{border-top:1px solid var(--line);padding-top:10px;overflow-wrap:anywhere}
+summary{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+@media(max-width:420px){.tools{gap:8px}.tools button{padding:10px;gap:7px}.tools small{font-size:11px}}
+</style></head>
 <body><header><div class="bar"><div class="brand"><img src="180.png" alt="">БОРТ</div><nav></nav><div class="line" id="actions"></div></div></header>
 <main></main><dialog><form></form></dialog>
-<script src="app.js?v=4"></script></body></html>
+<script src="app.js?v=5"></script></body></html>
 
