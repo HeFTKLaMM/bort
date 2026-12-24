@@ -52,13 +52,23 @@ section{padding:24px;min-width:0}section+section{margin-top:20px}
 dialog{width:min(440px,94%);color:inherit;padding:22px;max-height:90dvh}dialog::backdrop{background:#000a;backdrop-filter:blur(5px)}
 form{display:grid;gap:15px}label{color:#c3c9d1;font-size:14px}
 input,select{width:100%;min-width:0;display:block;color:white;background:#101318;padding:12px;font-family:inherit;font-size:16px;border:1px solid #393e46;border-radius:11px;margin-top:6px}
-.danger{color:#ff958b;padding:8px}.file{text-align:center}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pair>*{min-width:0}
+.danger{color:#ff958b;padding:8px}.file{text-align:center}.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.pair>*{min-width:0}
+form{grid-template-columns:minmax(0,1fr)}
+.pair input,input[type=date]{box-sizing:border-box;height:46px;min-width:0;max-width:100%}
+.dateField{display:block;position:relative;min-width:0;overflow:hidden}
+.dateValue{display:none}
+@media(max-width:760px) and (pointer:coarse){
+ .dateValue{display:flex;align-items:center;margin-top:6px;padding:0 12px;height:46px;border:1px solid #393e46;border-radius:11px;background:#101318;color:white;font-size:16px;font-variant-numeric:tabular-nums}
+ .dateField input[type=date]{position:absolute;inset:0;width:100%;height:100%;max-height:100%;margin:0;padding:0;opacity:0;-webkit-appearance:none;appearance:none}
+ .dateField:focus-within .dateValue{border-color:var(--a)}
+}
+@media(max-width:359px){dialog{padding:16px}.dateValue{padding:0 7px}}
 @media(max-width:950px){
 nav{gap:15px}nav button svg{display:none}.grid{grid-template-columns:1.2fr 1fr}.chart{gap:12px}.ring{width:105px}.info{padding:26px}.photo{object-fit:contain;mask-image:linear-gradient(90deg,transparent,#000 12%),linear-gradient(transparent,#000 12%,#000 88%,transparent);mask-composite:intersect}section{padding:18px}}
 @media(max-width:760px){
-nav{position:fixed;bottom:0;left:0;right:0;z-index:5;justify-content:space-around;gap:0;background:#16191df7;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex-direction:column;gap:5px;font-size:11px;height:66px}nav button svg{display:block;width:22px;height:22px}.active:after{display:none}
-.bar{height:64px}.brand{font-size:19px}.brand img{width:32px}.bar .line{gap:8px}.bar button{height:38px}.primary{padding:10px 13px}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:5;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;background:#16191df7;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex-direction:column;align-items:center;justify-content:center;min-width:0;width:100%;gap:5px;font-size:clamp(10px,2.8vw,11px);line-height:14px;white-space:nowrap;height:64px}nav button svg{display:block;width:22px;height:22px}.active:after{display:none}
+.bar{height:64px}.brand{font-size:19px}.brand img{width:32px}.bar .line{gap:8px}.bar #actions button{height:38px}.primary{padding:10px 13px}
 main{padding:16px 0 calc(100px + env(safe-area-inset-bottom))}.grid{display:block;margin-top:14px}.grid aside,section+section{margin-top:14px}
 .hero,section{border-radius:19px}.info{width:100%;padding:18px 20px}.info p{margin:5px 0 min(48vw,306px)}.select{margin-bottom:12px}
 .photo{width:100%;height:min(46vw,300px);top:122px;mask-composite:add;mask-image:linear-gradient(transparent,#000 15%,#000 85%,transparent)}
@@ -81,5 +91,5 @@ summary{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 </style></head>
 <body><header><div class="bar"><div class="brand"><img src="180.png" alt="">БОРТ</div><nav></nav><div class="line" id="actions"></div></div></header>
 <main></main><dialog><form></form></dialog>
-<script src="app.js?v=10"></script></body></html>
+<script src="app.js?v=11"></script></body></html>
 

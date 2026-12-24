@@ -178,7 +178,11 @@ function openForm(title,html,fn){
  form.onsubmit=e=>{e.preventDefault();if(fn)fn(Object.fromEntries(new FormData(form)))}
  if(!modal.open)modal.showModal()
 }
+function displayDate(value){
+ return value?value.split('-').reverse().join('.'):'дд.мм.гггг'
+}
 function field(key,title,value='',type='text',attrs='required'){
+ if(type==='date')return '<label>'+title+'<span class="dateField"><span class="dateValue" aria-hidden="true">'+esc(displayDate(value))+'</span><input type="date" name="'+key+'" value="'+esc(value)+'" '+attrs+' oninput="this.previousElementSibling.textContent=displayDate(this.value)" onchange="this.previousElementSibling.textContent=displayDate(this.value)"></span></label>'
  return '<label>'+title+'<input name="'+key+'" type="'+type+'" value="'+esc(value)+'" '+(type==='number'?'min="0" inputmode="numeric" max="99999999" ':'maxlength="45" ')+attrs+'></label>'
 }
 const documentLabels={plate:'Госномер',sts:'СТС · серия и номер',pts:'ПТС или ЭПТС',vin:'VIN',insurance:'Полис ОСАГО',expires:'ОСАГО действует до'}
@@ -343,7 +347,7 @@ function entry(i=-1,repeat=false,fuel=false){
 function deleteLog(i){if(confirm('Удалить запись? Пробег автомобиля не изменится.')){car.logs.splice(i,1);save()}}
 function garage(){
  openForm('Мой гараж',data.cars.map((v,i)=>'<button type="button" class="secondary" onclick="data.index='+i+';tab=0;save()">'+esc(v.name)+' · '+num(v.km)+' км '+(data.index===i?'✓':'')+'</button>').join('')+
- '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v10</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию без документов</button><button type="button" class="secondary" onclick="backup(true)">Копия с документами</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
+ '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v11</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию без документов</button><button type="button" class="secondary" onclick="backup(true)">Копия с документами</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
 }
 function backup(full=false){
  if(full&&!confirm('Все документы попадут в открытый JSON-файл. Сохранить его?'))return
@@ -385,7 +389,7 @@ async function checkUpdate(button){
      })
    }else{
      button.disabled=false
-     button.textContent='Обновлений нет · v10'
+     button.textContent='Обновлений нет · v11'
    }
  }catch{
    button.disabled=false
