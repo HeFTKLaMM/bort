@@ -131,38 +131,61 @@ function fines(){
  const d=car.docs||{}
  const endpoint=localStorage.getItem('bort-fines-url')||''
  const sts=(d.sts||'').replace(/[\s-]/g,'')
- openForm('Штрафы · РФ','<p>'+esc(car.name)+' · '+esc(d.plate||'Без госномера')+'</p>'+
+ const plate=(d.plate||'').replace(/[\s-]/g,'')
+ const local=location.origin!=='https://heftklamm.github.io'
+ openForm('Штрафы · РФ','<p>'+esc(car.name)+' · '+esc(plate||'Без госномера')+'</p>'+
  '<button type="button" class="secondary" onclick="docs(true)">'+(sts?'СТС •••• '+esc(sts.slice(-4))+' · изменить':'Добавить СТС')+'</button>'+
- '<p>Поиск неоплаченных постановлений через Parser API. При проверке номер СТС передаётся вашему серверу и сервису. Остальные документы остаются на устройстве.</p>'+
- '<details '+(!endpoint?'open':'')+'><summary>Подключение API</summary><p>Укажите адрес своего Cloudflare Worker. Ключ Parser API задаётся на сервере. Введите сюда только отдельный код доступа к Worker.</p><label>Адрес Worker<input name="endpoint" type="url" autocomplete="off" required placeholder="https://….workers.dev" value="'+esc(endpoint)+'"></label></details>'+
- '<label>Код доступа к Worker<input type="password" name="access" autocomplete="off" required></label>'+
- '<button class="primary" id="lookup" '+(!sts?'disabled':'')+'>Проверить по СТС</button><div role="status" id="results"></div>'+
- '<a class="link" href="https://госавтоинспекция.рф/check/fines" target="_blank" rel="noopener noreferrer">Проверить на сайте Госавтоинспекции ↗</a>')
- const btn=$('#lookup'), out=$('#results')
+ '<h2>Госавтоинспекция</h2><p>Скопируйте реквизиты по одному и вставьте в форму на сайте. Код доступа не нужен.</p>'+
+ '<div class="pair"><button type="button" class="secondary" id="copyPlate" '+(!plate?'disabled':'')+'>Госномер</button><button type="button" class="secondary" id="copySts" '+(!sts?'disabled':'')+'>СТС</button></div>'+
+ '<a class="link" href="https://госавтоинспекция.рф/check/fines" target="_blank" rel="noopener noreferrer">Открыть проверку на сайте ↗</a>'+
+ '<h2>Проверка в «Борте»</h2>'+
+ (local?'<p>Сервер принимает запросы только из опубликованного приложения. Данные из локальной версии туда не переносятся автоматически.</p><a class="link" href="https://heftklamm.github.io/bort/" target="_blank" rel="noopener noreferrer">Открыть «Борт» ↗</a>':
+ '<p>Поиск через Parser API передаёт СТС вашему серверу и сервису. Проверка связи не отправляет СТС.</p>'+
+ '<details '+(!endpoint?'open':'')+'><summary>Подключение API</summary><label>Адрес Worker<input name="endpoint" type="url" autocomplete="off" required placeholder="https://….workers.dev" value="'+esc(endpoint)+'"></label></details>'+
+ '<label>Код доступа к Worker (BORT_ACCESS)<input type="password" name="access" autocomplete="off" required></label>'+
+ '<button type="submit" class="secondary" id="probe">Проверить связь без СТС</button>'+
+ '<button type="submit" class="primary" id="lookup" '+(!sts?'disabled':'')+'>Проверить по СТС</button><div role="status" id="results"></div>'))
+ function copy(id,value){
+   const b=$(id),label=b.textContent
+   b.onclick=async()=>{
+     try{await navigator.clipboard.writeText(value);b.textContent='Скопировано';setTimeout(()=>b.textContent=label,1800)}
+     catch{prompt('Скопируйте вручную',value)}
+   }
+ }
+ copy('#copySts',sts)
+ copy('#copyPlate',plate)
+ if(local)return
+ const btn=$('#lookup'),probe=$('#probe'),out=$('#results')
  form.onsubmit=async e=>{
    e.preventDefault()
-   if(!sts||btn.disabled)return
-   if(!/^[0-9А-ЯЁA-Z]{10}$/i.test(sts)){out.textContent='Проверьте серию и номер СТС (10 знаков).';return}
+   const test=e.submitter!==btn
+   if(probe.disabled)return
+   if(!test&&!/^[0-9А-ЯЁA-Z]{10}$/i.test(sts)){out.textContent='Проверьте серию и номер СТС (10 знаков).';return}
    const address=form.elements.endpoint.value.trim().replace(/\/$/,'')
    if(!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/i.test(address)){out.textContent='Укажите HTTPS-адрес своего Worker без пути.';return}
-   if(address!==endpoint&&!confirm('Передать СТС и код доступа на '+address+'? Используйте только свой сервер.'))return
+   if(address!==localStorage.getItem('bort-fines-url')&&!confirm('Передать '+(test?'':'СТС и ')+'код доступа на '+address+'? Используйте только свой сервер.'))return
    const access=form.elements.access.value
    form.elements.access.value=''
-   btn.disabled=true
+   btn.disabled=probe.disabled=true
    out.textContent='Проверяем…'
+   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),35000)
    try{
-     const res=await fetch(address+'/fines',{method:'POST',redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify({sts,access}),signal:AbortSignal.timeout(35000)})
-     if(res.status===401){out.textContent='Неверный код доступа к Worker.';return}
-     if(res.status===403){out.textContent='Проверьте ключ Parser API на сервере.';return}
+     const res=await fetch(address+'/fines',{method:'POST',redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify(test?{access}:{sts,access}),signal:ctrl.signal})
+     const messages={400:'Сервер отклонил формат СТС.',401:'Неверный код доступа. Введите BORT_ACCESS из Cloudflare.',403:'Parser API отказал в доступе. Проверьте ключ и лимит запросов.',404:'Проверьте адрес Worker и версию приложения.',429:'Слишком много запросов. Повторите позже.',502:'Сервер не получил корректный ответ Parser API. Попробуйте позже или откройте сайт Госавтоинспекции.',503:'В Cloudflare проверьте PARSER_KEY и BORT_ACCESS (от 24 символов).'}
+     if(test&&res.status===400&&res.headers.get('content-type')?.includes('application/json')&&JSON.stringify(await res.json())==='{}'){
+       localStorage.setItem('bort-fines-url',address)
+       out.textContent='Worker принял код. Для запроса в Parser API введите код ещё раз и нажмите «Проверить по СТС».'
+       return
+     }
+     if(!res.ok){out.textContent='HTTP '+res.status+' · '+(messages[res.status]||'Проверка не выполнена.');return}
      const json=await res.json()
-     if(!res.ok||!Array.isArray(json.fines))throw Error()
+     if(test||!Array.isArray(json.fines))throw new SyntaxError()
      localStorage.setItem('bort-fines-url',address)
      out.innerHTML=json.fines.length?'<b>Неоплаченные штрафы · '+json.fines.length+'</b>'+json.fines.map(f=>'<div class="fine"><strong>'+esc(f.sum)+' ₽</strong> · '+esc(f.date_post)+'<p>УИН '+esc(f.num_post)+'</p><p>'+esc(f.division_name||'')+'</p></div>').join(''):'По этому СТС неоплаченных штрафов не найдено.'
-   }catch{out.textContent='Результат не получен. Проверьте сеть и настройки Worker или откройте сайт Госавтоинспекции.'}
-   finally{btn.disabled=false}
+   }catch(error){out.textContent=ctrl.signal.aborted?'Сервер не ответил за 35 секунд.':error instanceof SyntaxError?'Неверный формат ответа сервера.':'Нет соединения с Worker. Проверьте адрес и попробуйте другую сеть.'}
+   finally{clearTimeout(timer);btn.disabled=!sts;probe.disabled=false;out.scrollIntoView({block:'nearest'})}
  }
 }
-
 function vehicle(reset=false,add=false){
  const v=add?{}:car
  openForm(add?'Добавить авто':reset?'Свои данные':'Мой автомобиль',(reset?'<p>При сохранении все записи этой машины, включая добавленные в демо, будут удалены. Укажите свой пробег.</p>':'')+field('name','Марка и модель',v.name)+field('color','Цвет',v.color,'text','')+'<label>Фото автомобиля<select name="picture">'+Object.entries(photos).map(([id,title])=>'<option value="'+id+'" '+(picture(v)===id?'selected':'')+'>'+title+'</option>').join('')+'</select></label>'+field('km','Пробег, км',reset?'':v.km,'number')+(!reset&&!add?'<button class="danger" type="button" onclick="removeCar()">Удалить автомобиль</button>':''),o=>{
@@ -198,7 +221,7 @@ function entry(i=-1,repeat=false){
 function deleteLog(i){if(confirm('Удалить запись? Пробег автомобиля не изменится.')){car.logs.splice(i,1);save()}}
 function garage(){
  openForm('Мой гараж',data.cars.map((v,i)=>'<button type="button" class="secondary" onclick="data.index='+i+';tab=0;save()">'+esc(v.name)+' · '+num(v.km)+' км '+(data.index===i?'✓':'')+'</button>').join('')+
- '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v5</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию без документов</button><button type="button" class="secondary" onclick="backup(true)">Копия с документами</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
+ '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v6</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию без документов</button><button type="button" class="secondary" onclick="backup(true)">Копия с документами</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
 }
 function backup(full=false){
  if(full&&!confirm('Все документы попадут в открытый JSON-файл. Сохранить его?'))return
@@ -240,7 +263,7 @@ async function checkUpdate(button){
      })
    }else{
      button.disabled=false
-     button.textContent='Обновлений нет · v5'
+     button.textContent='Обновлений нет · v6'
    }
  }catch{
    button.disabled=false
