@@ -168,13 +168,21 @@ function fines(){
    form.elements.access.value=''
    btn.disabled=probe.disabled=true
    out.textContent='Проверяем…'
-   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),35000)
+   const seconds=test?20:55
+   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),seconds*1000)
+   const progress=setTimeout(()=>{out.textContent='Ожидаем ответ до '+seconds+' секунд…'},8000)
    try{
      const res=await fetch(address+'/fines',{method:'POST',redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify(test?{access}:{sts,access}),signal:ctrl.signal})
      const messages={400:'Сервер отклонил формат СТС.',401:'Неверный код доступа. Введите BORT_ACCESS из Cloudflare.',403:'Parser API отказал в доступе. Проверьте ключ и лимит запросов.',404:'Проверьте адрес Worker и версию приложения.',429:'Слишком много запросов. Повторите позже.',502:'Сервер не получил корректный ответ Parser API. Попробуйте позже или откройте сайт Госавтоинспекции.',503:'В Cloudflare проверьте PARSER_KEY и BORT_ACCESS (от 24 символов).'}
      if(test&&res.status===400&&res.headers.get('content-type')?.includes('application/json')&&JSON.stringify(await res.json())==='{}'){
        localStorage.setItem('bort-fines-url',address)
        out.textContent='Worker принял код. Для запроса в Parser API введите код ещё раз и нажмите «Проверить по СТС».'
+       return
+     }
+     if(res.status===504){out.textContent='HTTP 504 · Сервер не дождался ответа. Наличие штрафов неизвестно. Повторите позже.';return}
+     if(res.status===502){
+       const detail=await res.json().catch(()=>null)
+       out.textContent=detail?.reason==='source_unavailable'?'Parser API не получил данные от источника (success: 0). Наличие штрафов неизвестно. Повторите позже или проверьте на сайте Госавтоинспекции.':'HTTP 502 · Проверка не завершена. Наличие штрафов неизвестно. Повторите позже или откройте сайт Госавтоинспекции.'
        return
      }
      if(res.status===403){
@@ -195,8 +203,8 @@ function fines(){
      if(test||!Array.isArray(json.fines))throw new SyntaxError()
      localStorage.setItem('bort-fines-url',address)
      out.innerHTML=json.fines.length?'<b>Неоплаченные штрафы · '+json.fines.length+'</b>'+json.fines.map(f=>'<div class="fine"><strong>'+esc(f.sum)+' ₽</strong> · '+esc(f.date_post)+'<p>УИН '+esc(f.num_post)+'</p><p>'+esc(f.division_name||'')+'</p></div>').join(''):'По этому СТС неоплаченных штрафов не найдено.'
-   }catch(error){out.textContent=ctrl.signal.aborted?'Сервер не ответил за 35 секунд.':error instanceof SyntaxError?'Неверный формат ответа сервера.':'Нет соединения с Worker. Проверьте адрес и попробуйте другую сеть.'}
-   finally{clearTimeout(timer);btn.disabled=!sts;probe.disabled=false;out.scrollIntoView({block:'nearest'})}
+   }catch(error){out.textContent=ctrl.signal.aborted?'За '+seconds+' секунд ответ не получен. Проверьте связь без СТС или попробуйте позже.':error instanceof SyntaxError?'Неверный формат ответа сервера.':'Нет соединения с Worker. Проверьте адрес и попробуйте другую сеть.'}
+   finally{clearTimeout(progress);clearTimeout(timer);btn.disabled=!sts;probe.disabled=false;out.scrollIntoView({block:'nearest'})}
  }
 }
 function vehicle(reset=false,add=false){
@@ -234,7 +242,7 @@ function entry(i=-1,repeat=false){
 function deleteLog(i){if(confirm('Удалить запись? Пробег автомобиля не изменится.')){car.logs.splice(i,1);save()}}
 function garage(){
  openForm('Мой гараж',data.cars.map((v,i)=>'<button type="button" class="secondary" onclick="data.index='+i+';tab=0;save()">'+esc(v.name)+' · '+num(v.km)+' км '+(data.index===i?'✓':'')+'</button>').join('')+
- '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v7</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию без документов</button><button type="button" class="secondary" onclick="backup(true)">Копия с документами</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
+ '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v8</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию без документов</button><button type="button" class="secondary" onclick="backup(true)">Копия с документами</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
 }
 function backup(full=false){
  if(full&&!confirm('Все документы попадут в открытый JSON-файл. Сохранить его?'))return
@@ -276,7 +284,7 @@ async function checkUpdate(button){
      })
    }else{
      button.disabled=false
-     button.textContent='Обновлений нет · v7'
+     button.textContent='Обновлений нет · v8'
    }
  }catch{
    button.disabled=false
