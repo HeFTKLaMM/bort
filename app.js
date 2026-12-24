@@ -128,6 +128,7 @@ function quickTools(){
  return '<div class="tools"><button class="secondary" onclick="docs()">'+icon('paper')+'<span>Документы<small>'+esc(d.plate||'Добавить госномер')+'</small></span></button><button class="secondary" onclick="fines()">'+icon('check')+'<span>Штрафы<small>Проверить по СТС</small></span></button></div>'
 }
 function fines(){
+ const useAssist=localStorage.getItem('bort-provider')==='assist'
  const d=car.docs||{}
  const endpoint=localStorage.getItem('bort-fines-url')||''
  const sts=(d.sts||'').replace(/[\s-]/g,'')
@@ -140,7 +141,8 @@ function fines(){
  '<a class="link" href="https://госавтоинспекция.рф/check/fines" target="_blank" rel="noopener noreferrer">Открыть проверку на сайте ↗</a>'+
  '<h2>Проверка в «Борте»</h2>'+
  (local?'<p>Сервер принимает запросы только из опубликованного приложения. Данные из локальной версии туда не переносятся автоматически.</p><a class="link" href="https://heftklamm.github.io/bort/" target="_blank" rel="noopener noreferrer">Открыть «Борт» ↗</a>':
- '<p>Поиск через Parser API передаёт СТС вашему серверу и сервису. Проверка связи не отправляет СТС.</p>'+
+ '<p>Поиск передаёт СТС вашему серверу и выбранному сервису. Проверка связи не отправляет СТС.</p>'+
+ '<label>Сервис штрафов<select name="provider"><option value="parser">Parser API</option><option value="assist" '+(useAssist?'selected':'')+'>API Assist</option></select></label><p id="providerInfo"></p>'+
  '<details '+(!endpoint?'open':'')+'><summary>Подключение API</summary><label>Адрес Worker<input name="endpoint" type="url" autocomplete="off" required placeholder="https://….workers.dev" value="'+esc(endpoint)+'"></label></details>'+
  '<label>Код доступа к Worker (BORT_ACCESS)<input type="password" name="access" autocomplete="off" required></label>'+
  '<button type="submit" class="secondary" id="probe">Проверить связь без СТС</button>'+
@@ -155,56 +157,76 @@ function fines(){
  copy('#copySts',sts)
  copy('#copyPlate',plate)
  if(local)return
+ const provider=form.elements.provider
  const btn=$('#lookup'),probe=$('#probe'),out=$('#results')
+ provider.onchange=()=>{
+   out.textContent=''
+   $('#providerInfo').textContent=provider.value==='assist'?'Нужны Worker v9 и отдельный секрет ASSIST_KEY в Cloudflare.':'Используется ключ PARSER_KEY из Cloudflare.'
+ }
+ provider.onchange()
  form.onsubmit=async e=>{
    e.preventDefault()
    const test=e.submitter!==btn
+   const assist=provider.value==='assist'
+   const service=assist?'API Assist':'Parser API'
+   const keyName=assist?'ASSIST_KEY':'PARSER_KEY'
    if(probe.disabled)return
    if(!test&&!/^[0-9А-ЯЁA-Z]{10}$/i.test(sts)){out.textContent='Проверьте серию и номер СТС (10 знаков).';return}
    const address=form.elements.endpoint.value.trim().replace(/\/$/,'')
    if(!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev$/i.test(address)){out.textContent='Укажите HTTPS-адрес своего Worker без пути.';return}
    if(address!==localStorage.getItem('bort-fines-url')&&!confirm('Передать '+(test?'':'СТС и ')+'код доступа на '+address+'? Используйте только свой сервер.'))return
+   if(!test&&assist&&!confirm('Передать СТС выбранного автомобиля через Worker в API Assist для проверки штрафов?'))return
    const access=form.elements.access.value
    form.elements.access.value=''
-   btn.disabled=probe.disabled=true
+   provider.disabled=btn.disabled=probe.disabled=true
    out.textContent='Проверяем…'
    const seconds=test?20:55
    const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),seconds*1000)
    const progress=setTimeout(()=>{out.textContent='Ожидаем ответ до '+seconds+' секунд…'},8000)
    try{
-     const res=await fetch(address+'/fines',{method:'POST',redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify(test?{access}:{sts,access}),signal:ctrl.signal})
-     const messages={400:'Сервер отклонил формат СТС.',401:'Неверный код доступа. Введите BORT_ACCESS из Cloudflare.',403:'Parser API отказал в доступе. Проверьте ключ и лимит запросов.',404:'Проверьте адрес Worker и версию приложения.',429:'Слишком много запросов. Повторите позже.',502:'Сервер не получил корректный ответ Parser API. Попробуйте позже или откройте сайт Госавтоинспекции.',503:'В Cloudflare проверьте PARSER_KEY и BORT_ACCESS (от 24 символов).'}
-     if(test&&res.status===400&&res.headers.get('content-type')?.includes('application/json')&&JSON.stringify(await res.json())==='{}'){
+     const res=await fetch(address+(assist?'/assist':'/fines'),{method:'POST',redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{'Content-Type':'application/json'},body:JSON.stringify(test?{access,probe:true}:{sts,access}),signal:ctrl.signal})
+     const messages={400:'Сервер отклонил формат СТС.',401:'Неверный код доступа. Введите BORT_ACCESS из Cloudflare.',403:'Parser API отказал в доступе. Проверьте ключ и лимит запросов.',404:'Проверьте адрес Worker и версию приложения.',429:'Слишком много запросов. Повторите позже.',502:'Сервер не получил корректный ответ Parser API. Попробуйте позже или откройте сайт Госавтоинспекции.',503:'В Cloudflare проверьте '+keyName+' и BORT_ACCESS (от 24 символов).'}
+     if(assist&&test&&res.ok){
+       const result=await res.json()
+       if(result.ready!==true)throw new SyntaxError()
        localStorage.setItem('bort-fines-url',address)
+       localStorage.setItem('bort-provider','assist')
+       out.textContent='Worker принял код, ASSIST_KEY задан. Сам ключ проверяется при поиске по СТС.'
+       return
+     }
+     if(!assist&&test&&res.status===400&&res.headers.get('content-type')?.includes('application/json')&&JSON.stringify(await res.json())==='{}'){
+       localStorage.setItem('bort-fines-url',address)
+       localStorage.setItem('bort-provider','parser')
        out.textContent='Worker принял код. Для запроса в Parser API введите код ещё раз и нажмите «Проверить по СТС».'
        return
      }
      if(res.status===504){out.textContent='HTTP 504 · Сервер не дождался ответа. Наличие штрафов неизвестно. Повторите позже.';return}
      if(res.status===502){
        const detail=await res.json().catch(()=>null)
-       out.textContent=detail?.reason==='source_unavailable'?'Parser API не получил данные от источника (success: 0). Наличие штрафов неизвестно. Повторите позже или проверьте на сайте Госавтоинспекции.':'HTTP 502 · Проверка не завершена. Наличие штрафов неизвестно. Повторите позже или откройте сайт Госавтоинспекции.'
+       out.textContent=detail?.reason==='source_unavailable'?service+' не получил данные от источника (success: 0). Наличие штрафов неизвестно. Повторите позже или проверьте на сайте Госавтоинспекции.':'HTTP 502 · Проверка не завершена. Наличие штрафов неизвестно. Повторите позже или откройте сайт Госавтоинспекции.'
        return
      }
      if(res.status===403){
        const details=await res.json().catch(()=>null)
        const code=Number(details?.error_code)
        const causes={
-         40301:'Ключ не принят. Проверьте PARSER_KEY в Cloudflare и доступ к API штрафов.',
-         40302:'Срок доступа истёк. Уточните продление в Parser API.',
-         40303:'Parser API не разрешает IP сервера Cloudflare. Уточните ограничения IP в поддержке.',
-         40304:'Достигнут дневной лимит Parser API.',
-         40305:'Достигнут месячный лимит Parser API.'
+         40301:'Ключ не принят. Проверьте '+keyName+' в Cloudflare и доступ к API штрафов.',
+         40302:'Срок доступа истёк. Уточните продление у поставщика.',
+         40303:service+' не разрешает IP сервера Cloudflare. Уточните ограничения IP в поддержке.',
+         40304:'Достигнут дневной лимит сервиса.',
+         40305:'Достигнут месячный лимит сервиса.'
        }
-       out.textContent=Object.hasOwn(causes,code)?'Parser API '+code+' · '+causes[code]:'HTTP 403 · Сервер не передал причину отказа. Проверьте версию Worker и доступ к Parser API.'
+       out.textContent=Object.hasOwn(causes,code)?service+' '+code+' · '+causes[code]:'HTTP 403 · Сервер не передал причину отказа. Проверьте версию Worker и доступ к сервису.'
        return
      }
      if(!res.ok){out.textContent='HTTP '+res.status+' · '+(messages[res.status]||'Проверка не выполнена.');return}
      const json=await res.json()
      if(test||!Array.isArray(json.fines))throw new SyntaxError()
      localStorage.setItem('bort-fines-url',address)
+     localStorage.setItem('bort-provider',provider.value)
      out.innerHTML=json.fines.length?'<b>Неоплаченные штрафы · '+json.fines.length+'</b>'+json.fines.map(f=>'<div class="fine"><strong>'+esc(f.sum)+' ₽</strong> · '+esc(f.date_post)+'<p>УИН '+esc(f.num_post)+'</p><p>'+esc(f.division_name||'')+'</p></div>').join(''):'По этому СТС неоплаченных штрафов не найдено.'
-   }catch(error){out.textContent=ctrl.signal.aborted?'За '+seconds+' секунд ответ не получен. Проверьте связь без СТС или попробуйте позже.':error instanceof SyntaxError?'Неверный формат ответа сервера.':'Нет соединения с Worker. Проверьте адрес и попробуйте другую сеть.'}
-   finally{clearTimeout(progress);clearTimeout(timer);btn.disabled=!sts;probe.disabled=false;out.scrollIntoView({block:'nearest'})}
+   }catch(error){out.textContent=ctrl.signal.aborted?'За '+seconds+' секунд ответ не получен. Проверьте связь без СТС или попробуйте позже.':error instanceof SyntaxError?'Неверный формат ответа сервера.':assist?'Проверьте, опубликован ли Worker v9 с поддержкой API Assist, и доступна ли сеть.':'Нет соединения с Worker. Проверьте адрес и попробуйте другую сеть.'}
+   finally{clearTimeout(progress);clearTimeout(timer);btn.disabled=!sts;provider.disabled=probe.disabled=false;out.scrollIntoView({block:'nearest'})}
  }
 }
 function vehicle(reset=false,add=false){
@@ -242,7 +264,7 @@ function entry(i=-1,repeat=false){
 function deleteLog(i){if(confirm('Удалить запись? Пробег автомобиля не изменится.')){car.logs.splice(i,1);save()}}
 function garage(){
  openForm('Мой гараж',data.cars.map((v,i)=>'<button type="button" class="secondary" onclick="data.index='+i+';tab=0;save()">'+esc(v.name)+' · '+num(v.km)+' км '+(data.index===i?'✓':'')+'</button>').join('')+
- '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v8</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию без документов</button><button type="button" class="secondary" onclick="backup(true)">Копия с документами</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
+ '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v9</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию без документов</button><button type="button" class="secondary" onclick="backup(true)">Копия с документами</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
 }
 function backup(full=false){
  if(full&&!confirm('Все документы попадут в открытый JSON-файл. Сохранить его?'))return
@@ -284,7 +306,7 @@ async function checkUpdate(button){
      })
    }else{
      button.disabled=false
-     button.textContent='Обновлений нет · v8'
+     button.textContent='Обновлений нет · v9'
    }
  }catch{
    button.disabled=false
