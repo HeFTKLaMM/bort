@@ -70,8 +70,16 @@ main{padding:16px 0 calc(100px + env(safe-area-inset-bottom))}.grid{display:bloc
 details p,.fine{margin-top:10px}.fine{border-top:1px solid var(--line);padding-top:10px;overflow-wrap:anywhere}
 summary{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 @media(max-width:420px){.tools{gap:8px}.tools button{padding:10px;gap:7px}.tools small{font-size:11px}}
+.info .row{flex-wrap:wrap;margin-bottom:14px}.info .select{margin:0}.health,.addPlate{padding:7px 10px;border-radius:10px;font-size:13px;background:#ffffff0b;color:var(--state,var(--dim))}.health i{width:7px;height:7px;border-radius:50%;background:currentColor}.health svg{width:14px;height:14px}
+.odometer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.plate,.plate:hover{background:#f7f8f6;border:2px solid #131619;box-shadow:0 0 0 1px #e0e1dc,0 3px 7px #0005;border-radius:6px;color:#121416;font:700 19px/1 Arial,sans-serif;gap:0;white-space:nowrap;letter-spacing:-.7px}
+.plate>span{padding:0 6px}.plate b{font-size:25px;margin:0 2px}.plate strong{padding:2px 4px;border-left:1.5px solid #131619}.plate small{display:flex;align-items:center;justify-content:center;gap:2px;font:700 8px/1.1 Arial;color:#111;letter-spacing:0}.plate i{width:12px;height:8px;box-shadow:0 0 0 .4px #747474;background:linear-gradient(white 33%,#1652a6 33% 66%,#d42d39 66%)}.plain{padding:7px;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+.stats{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line);background:#16191ef5;padding:16px 0}.stats button{flex-direction:column;gap:4px}.stats button+button{border-left:1px solid #383d43}.stats b{font-size:22px;font-variant-numeric:tabular-nums}.stats span{color:var(--dim);font-size:14px;font-weight:500}.hero .photo{height:calc(100% - 85px);object-fit:contain}
+#fuelData label:last-child{display:flex;align-items:center;gap:10px;margin-top:12px}#fuelData input[type=checkbox]{width:21px;height:21px;margin:0;accent-color:var(--a)}
+@media(max-width:760px){.hero .photo{height:min(46vw,300px);top:132px}.info .row{gap:4px;margin-bottom:10px}.info p{margin-bottom:min(51vw,320px)}.info:first-child p{margin-bottom:20px}.stats b{font-size:20px}.stats small,.stats span{font-size:13px}.plate{font-size:16px}.plate b{font-size:21px}.plate strong{font-size:17px}.health{font-size:12px}.meter{gap:6px}.meter button{margin-left:1px}.stats{padding:13px 0}}
+@media(max-width:365px){.meter{font-size:20px}.plate>span{padding:0 3px}.plate b{font-size:19px}.info h1{font-size:27px}.health{padding:6px;gap:4px}}
 </style></head>
 <body><header><div class="bar"><div class="brand"><img src="180.png" alt="">БОРТ</div><nav></nav><div class="line" id="actions"></div></div></header>
 <main></main><dialog><form></form></dialog>
-<script src="app.js?v=9"></script></body></html>
+<script src="app.js?v=10"></script></body></html>
 
