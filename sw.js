@@ -1,5 +1,5 @@
-const cacheName='bort-v6'
-const assets=['./','index.html','app.js?v=6','rapid.png','vesta.png','180.png','192.png','512.png','manifest.webmanifest']
+const cacheName='bort-v7'
+const assets=['./','index.html','app.js?v=7','rapid.png','vesta.png','180.png','192.png','512.png','manifest.webmanifest']
 self.oninstall=event=>event.waitUntil((async()=>{
  const cache=await caches.open(cacheName)
  await Promise.all(assets.map(async path=>{

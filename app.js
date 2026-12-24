@@ -177,6 +177,19 @@ function fines(){
        out.textContent='Worker принял код. Для запроса в Parser API введите код ещё раз и нажмите «Проверить по СТС».'
        return
      }
+     if(res.status===403){
+       const details=await res.json().catch(()=>null)
+       const code=Number(details?.error_code)
+       const causes={
+         40301:'Ключ не принят. Проверьте PARSER_KEY в Cloudflare и доступ к API штрафов.',
+         40302:'Срок доступа истёк. Уточните продление в Parser API.',
+         40303:'Parser API не разрешает IP сервера Cloudflare. Уточните ограничения IP в поддержке.',
+         40304:'Достигнут дневной лимит Parser API.',
+         40305:'Достигнут месячный лимит Parser API.'
+       }
+       out.textContent=Object.hasOwn(causes,code)?'Parser API '+code+' · '+causes[code]:'HTTP 403 · Сервер не передал причину отказа. Проверьте версию Worker и доступ к Parser API.'
+       return
+     }
      if(!res.ok){out.textContent='HTTP '+res.status+' · '+(messages[res.status]||'Проверка не выполнена.');return}
      const json=await res.json()
      if(test||!Array.isArray(json.fines))throw new SyntaxError()
@@ -221,7 +234,7 @@ function entry(i=-1,repeat=false){
 function deleteLog(i){if(confirm('Удалить запись? Пробег автомобиля не изменится.')){car.logs.splice(i,1);save()}}
 function garage(){
  openForm('Мой гараж',data.cars.map((v,i)=>'<button type="button" class="secondary" onclick="data.index='+i+';tab=0;save()">'+esc(v.name)+' · '+num(v.km)+' км '+(data.index===i?'✓':'')+'</button>').join('')+
- '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v6</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию без документов</button><button type="button" class="secondary" onclick="backup(true)">Копия с документами</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
+ '<button type="button" class="primary" onclick="vehicle(false,true)">+ Добавить автомобиль</button><button type="button" class="secondary" onclick="vehicle('+!!car.demo+')">'+(car.demo?'Начать со своими данными':'Изменить автомобиль')+'</button><button type="button" class="secondary" onclick="checkUpdate(this)">Проверить обновления · v7</button><p>Данные хранятся только на этом устройстве. Сохраняйте копию перед переустановкой.</p><button type="button" class="secondary" onclick="backup()">Скачать копию без документов</button><button type="button" class="secondary" onclick="backup(true)">Копия с документами</button><label class="file">Восстановить из файла<input type="file" accept=".json" style="display:none" onchange="restore(this.files[0])"></label>')
 }
 function backup(full=false){
  if(full&&!confirm('Все документы попадут в открытый JSON-файл. Сохранить его?'))return
@@ -263,7 +276,7 @@ async function checkUpdate(button){
      })
    }else{
      button.disabled=false
-     button.textContent='Обновлений нет · v6'
+     button.textContent='Обновлений нет · v7'
    }
  }catch{
    button.disabled=false
